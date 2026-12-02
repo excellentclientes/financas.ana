@@ -309,6 +309,10 @@ main{flex:1;min-height:0;overflow:auto;width:100%;display:flex;flex-direction:co
 .pl-sw button:hover{background:var(--badb);color:var(--bad)}
 .pt tr:hover .pl-sw button{opacity:1}
 @media(hover:none){.pl-sw button{opacity:1}}
+#vP .pl-card{overflow:visible;overflow:clip}
+.pw-sh{position:sticky;top:var(--pl-off,100px);z-index:19;height:38px;margin-bottom:-38px;pointer-events:none}
+.pw-sv{overflow:hidden;height:100%;background:#fafbfa;box-shadow:0 3px 8px -2px rgba(10,30,28,.18);pointer-events:auto}
+.pw-sh .pt{border-top:0}
 .pt td.pl-v{text-align:right;font-variant-numeric:tabular-nums;cursor:pointer}
 .pt td.pl-v i{color:#b8c3bf;font-style:normal}
 .pt td.pl-v.cur{background:var(--pri2)}
@@ -889,8 +893,9 @@ body.foco main #vL>.tw>.foot{position:static!important;flex:none!important}
      <div class="fg row"><label>Status</label><select id="f_status"><option value="pendente">Em aberto</option><option value="pago">Pago</option></select></div></div>
      <div id="xl_hint" class="xl-hint2"></div>
    </fieldset>
-   <fieldset class="xl-fs xl-prev-box" id="f_prev"><legend>Lançamentos adicionados</legend>
-    <div class="xl-tw"><table class="pc-t"><thead><tr><th>Nº</th><th>Parc.</th><th>Venc.</th><th>Pgto.</th><th>Conta</th><th class="r">Valor</th><th>Status</th></tr></thead><tbody id="f_prev_body"></tbody></table></div>
+   <fieldset class="xl-fs xl-prev-box" id="f_prev"><legend>Lançamentos adicionados <button type="button" class="xl-trash" id="xl_trash" onclick="delMode()" title="Selecionar parcelas para excluir" aria-label="Selecionar parcelas para excluir" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/></svg></button></legend>
+    <div class="xl-tw"><table class="pc-t"><thead><tr><th><input type="checkbox" class="xl-ck xl-ckall" id="xl_ckall" onclick="delAll(this.checked)" aria-label="Selecionar todas as parcelas">Nº</th><th>Parc.</th><th>Venc.</th><th>Pgto.</th><th>Conta</th><th class="r">Valor</th><th>Status</th></tr></thead><tbody id="f_prev_body"></tbody></table></div>
+    <div class="xl-delbar" id="xl_delbar" hidden><span class="cnt" id="xl_delcnt"></span><button type="button" onclick="delAll(true)">Selecionar todas</button><button type="button" class="go" id="xl_delgo" onclick="delGo()" hidden>Excluir parcela</button><button type="button" onclick="delMode(false)">Cancelar</button></div>
     <button type="button" class="xl-bulk" id="xl_bulk" onclick="bulkOpen()" hidden>✎ Alterar valores em lote</button>
    </fieldset>
   </div>
@@ -899,6 +904,23 @@ body.foco main #vL>.tw>.foot{position:static!important;flex:none!important}
 </form></dialog>
 <style>
 /* Alterar valores em lote */
+.xl-trash{display:inline-grid;place-items:center;vertical-align:middle;margin-left:4px;width:26px;height:26px;padding:0;border:1px solid #c9d6d2;border-radius:6px;background:#fff;color:#b42318;cursor:pointer}
+.xl-trash svg{width:15px;height:15px;display:block}
+.xl-trash:hover{background:#fde8e8}.xl-trash.on{background:#b42318;border-color:#b42318;color:#fff}
+.xl-ck{width:13px;height:13px;margin:0 4px 0 0;vertical-align:-2px;accent-color:#b42318;cursor:pointer}
+.xl-tw .pc-t.delm th:nth-child(1),.xl-tw .pc-t.delm td:nth-child(1){width:19%}
+.xl-tw .pc-t.delm th:nth-child(3),.xl-tw .pc-t.delm td:nth-child(3){width:15%}
+.xl-tw .pc-t.delm th:nth-child(4),.xl-tw .pc-t.delm td:nth-child(4){width:15%}
+.xl-tw .pc-t.delm th:nth-child(5),.xl-tw .pc-t.delm td:nth-child(5){width:11%}
+.pc-t:not(.delm) .xl-ckall{display:none}
+#f_prev_body tr.dsel td{background:#fde8e8}
+#f_prev_body tr.nodel{cursor:not-allowed}#f_prev_body tr.nodel td{opacity:.5}
+.xl-delbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.xl-delbar[hidden]{display:none}
+.xl-delbar .cnt{flex:1 1 100%;font-size:12.5px;font-weight:600;color:#475f5a}
+.xl-delbar button{border:1px solid #c9d6d2;background:#fff;color:#0f766e;border-radius:6px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
+.xl-delbar button.go{background:#b42318;border-color:#b42318;color:#fff}
+.xl-delbar button.go[hidden]{display:none}
 .xl-bulk{margin-top:8px;width:100%;background:#fff;color:#0f766e;border:1px dashed #0f766e;border-radius:3px;padding:7px 10px;font-weight:700;font-size:13px;cursor:pointer}
 .xl-bulk:hover{background:#eef6f4}
 dialog.bulk{width:min(700px,96vw)}
