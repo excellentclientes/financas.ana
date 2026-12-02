@@ -487,14 +487,14 @@ $('#f_pgto').addEventListener('input',()=>{
  const x=D.find(i=>i.n===s.r.n);if(!x)return;
  x.pgto=p;x.status=st;s.r.pgto=p;s.r.status=st;persist();months();render();sessRender();setStatusUI(st);
 });
-$('#f_prev_body').addEventListener('click',e=>{const tr=e.target.closest('tr[data-n]');if(!tr)return;const v=tr.dataset.n;selectRow(/^d/.test(v)?v:parseInt(v,10))});
+$('#f_prev_body').addEventListener('click',e=>{const tr=e.target.closest('tr[data-n]');if(!tr)return;const v=tr.dataset.n;if(DELM){if(!/^d/.test(v))delToggle(parseInt(v,10));return}selectRow(/^d/.test(v)?v:parseInt(v,10))});
 ['input','change'].forEach(ev=>$('#f_compra').addEventListener(ev,autoP1));
 $('#f_cartao').addEventListener('change',autoP1);$('#f_tipo').addEventListener('change',autoP1);
 $('#f_status').addEventListener('change',fgVis);
 $('#f_compra').addEventListener('change',fgVis);
 $('#f_cartao').addEventListener('change',fgVis);
 function openF(n){
- selRow=null;managing=null;PD=[];setLock(false);SESS=[]
+ DELM=false;DELSEL=new Set();selRow=null;managing=null;PD=[];setLock(false);SESS=[]
  $('#f_nlan').value=n?String(n).padStart(4,'0'):String(Math.max(0,...D.map(i=>i.n))+1).padStart(4,'0');
  document.querySelector(`input[name=tl][value=${n?'unico':'unico'}]`).checked=true;$('#fs_cfg').hidden=true;$('#f_p1').value='';$('#f_npar').value='';$('#f_vtot').value='';$('#f_vfix').value='';document.querySelector('input[name=modo][value=total]').checked=true;layoutLanc();sessRender();
  if(!n&&semContaAtiva('Cadastre uma conta bancária antes de criar lançamentos'))return;
@@ -510,19 +510,43 @@ function openF(n){
  $('#f_pgto').value=x.pgto||'';$('#f_compra').value=x.compra||x.venc;$('#f_parc').value=x.parc||'1/1';$('#f_conta').value=x.conta;$('#f_cartao').value=x.cartao;fgVis();buildPD();refreshGerais();
  $('#dlg').showModal();
 }
-let SESS=[];
+let SESS=[],DELM=false,DELSEL=new Set();
 function allRows(){
  const nx=Math.max(0,...D.map(i=>i.n))+1;
  return SESS.map(r=>({k:r.n,n:r.n,parc:r.parc||'1/1',venc:r.venc,pgto:r.pgto,conta:r.conta,valor:r.valor,status:r.status,d:false}))
   .concat(PD.map(p=>({k:'d'+p.i,n:nx+p.i,parc:`${p.i+1}/${PD.length}`,venc:p.venc,pgto:p.pgto,conta:p.conta,valor:p.valor,status:p.status,d:true})));
 }
 function sessRender(){
+ if(DELM&&SESS.length<2){DELM=false;DELSEL=new Set()}
  const rows=allRows(),tb=$('#f_prev_body');
- const html=rows.length?rows.map(r=>`<tr data-n="${r.k}"${r.d?' data-d="1"':''}${String(r.k)===String(selRow)?' class="sel"':''}><td>${pad4(r.n)}</td><td>${esc(r.parc)}</td><td>${fd(r.venc)}</td><td>${r.pgto?fd(r.pgto):'—'}</td><td>${r.conta?esc(r.conta):'—'}</td><td class="r">${brl(r.valor)}</td><td><span class="xl-st ${r.status}">${r.status==='pago'?'Pago':'Em aberto'}</span></td></tr>`).join(''):'<tr><td colspan="7" class="xl-empty">Nenhum lançamento adicionado ainda.</td></tr>';
+ const html=rows.length?rows.map(r=>`<tr data-n="${r.k}"${r.d?' data-d="1"':''}${DELM?(r.d?' class="nodel"':DELSEL.has(r.k)?' class="dsel"':''):String(r.k)===String(selRow)?' class="sel"':''}><td>${DELM&&!r.d?`<input type="checkbox" class="xl-ck" tabindex="-1" ${DELSEL.has(r.k)?'checked':''} aria-label="Selecionar parcela ${esc(r.parc)}">`:''}${pad4(r.n)}</td><td>${esc(r.parc)}</td><td>${fd(r.venc)}</td><td>${r.pgto?fd(r.pgto):'—'}</td><td>${r.conta?esc(r.conta):'—'}</td><td class="r">${brl(r.valor)}</td><td><span class="xl-st ${r.status}">${r.status==='pago'?'Pago':'Em aberto'}</span></td></tr>`).join(''):'<tr><td colspan="7" class="xl-empty">Nenhum lançamento adicionado ainda.</td></tr>';
  if(tb._h!==html){tb.innerHTML=html;tb._h=html}
  $('#xl_bulk').hidden=rows.length<2;
+ {const tg=$('#xl_trash');tg.hidden=SESS.length<2;tg.classList.toggle('on',DELM);tb.closest('table').classList.toggle('delm',DELM);
+  $('#xl_delbar').hidden=!DELM;
+  const nSel=DELSEL.size,all=$('#xl_ckall');all.checked=nSel>0&&nSel===SESS.length;all.indeterminate=nSel>0&&nSel<SESS.length;
+  $('#xl_delcnt').textContent=nSel?`${nSel} de ${SESS.length} selecionada${nSel===1?'':'s'}`:'Marque as parcelas que deseja excluir';
+  $('#xl_delgo').hidden=!nSel;$('#xl_delgo').textContent=nSel>1?`Excluir ${nSel} parcelas`:'Excluir parcela'}
  const tot=rows.reduce((a,r)=>a+r.valor,0),pago=rows.filter(r=>r.status==='pago').reduce((a,r)=>a+r.valor,0);
  $('#f_tot').innerHTML=`<span>Total Geral<b>${brl(tot)}</b></span><span>Total Pago<b>${brl(pago)}</b></span><span>Total em Aberto<b>${brl(tot-pago)}</b></span>`;
+}
+// ===== Lixeira: selecionar parcelas e excluir =====
+function delMode(on){DELM=on===undefined?!DELM:!!on;DELSEL=new Set();if(DELM){selRow=null;refreshGerais()}sessRender()}
+function delToggle(k){DELSEL.has(k)?DELSEL.delete(k):DELSEL.add(k);sessRender()}
+function delAll(on){DELSEL=new Set(on?SESS.map(r=>r.n):[]);sessRender()}
+function delGo(){
+ const ks=[...DELSEL].filter(k=>SESS.some(r=>r.n===k));if(!ks.length)return;
+ confirmar(ks.length===1?'Excluir a parcela selecionada?':`Excluir as ${ks.length} parcelas selecionadas?`).then(ok=>{
+  if(!ok)return;
+  const st=new Set(ks);D=D.filter(i=>!st.has(i.n));SESS=SESS.filter(r=>!st.has(r.n));
+  DELM=false;DELSEL=new Set();persist();months();render();
+  toast(ks.length===1?'Parcela excluída':`${ks.length} parcelas excluídas`);
+  if(managing){
+   if(!SESS.length){concluirLanc();return}
+   $('#f_npar').value=SESS.length;$('#f_vtot').value=SESS.reduce((t,r)=>t+r.valor,0).toFixed(2);$('#f_vfix').value=SESS[0].valor.toFixed(2);$('#f_p1').value=SESS[0].venc;
+  }
+  refreshGerais();sessRender();
+ });
 }
 const LOCKIDS=['f_tipo','f_cat','f_sub','f_cartao','f_compra','f_qtd','f_desc','f_local','f_valor','f_npar','f_p1','f_vtot','f_vfix'];
 function setLock(b){LOCKIDS.forEach(id=>$('#'+id).disabled=b);document.querySelectorAll('input[name=tl],input[name=modo]').forEach(x=>x.disabled=b);$('#xl_add').hidden=b}
@@ -606,7 +630,7 @@ function bulkApply(e){
 function bulkReset(){if(PD.some(p=>p.ov)){PD.forEach(p=>p.ov=null);toast('Valores personalizados descartados: parcelas recalculadas')}}
 ['f_vtot','f_vfix','f_npar'].forEach(id=>$('#'+id).addEventListener('input',bulkReset));
 document.querySelectorAll('input[name=modo]').forEach(r=>r.addEventListener('change',bulkReset));
-function concluirLanc(){SESS=[];PD=[];managing=null;selRow=null;setLock(false);$('#dlg').close();render()}
+function concluirLanc(){DELM=false;DELSEL=new Set();SESS=[];PD=[];managing=null;selRow=null;setLock(false);$('#dlg').close();render()}
 function save(e){
  e.preventDefault();
  if(managing)return false;
@@ -956,7 +980,7 @@ function renderCats(){const t=CT,C=CATS[t];document.querySelectorAll('#cseg butt
   <div class="addrow"><input placeholder="Nova subcategoria…" maxlength="40"><button type="button" class="btn" data-a="as">${I_PL}Adicionar</button></div></div>`).join('')}
 function catsChanged(rows){saveCats();if(rows){persist();months();render()}renderCats()}
 const dup=(a,v,ig)=>a.some(x=>x!==ig&&x.toLowerCase()===v.toLowerCase());
-function inl(el,old,cb,cancel){const i=document.createElement('input');i.className='inl';i.value=old;i.maxLength=40;el.replaceWith(i);i.focus();i.select();let d=0;const fin=ok=>{if(d)return;d=1;ok?cb(i.value.trim()):(cancel||renderCats)()};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();fin(1)}};i.onblur=()=>fin(0)}
+function inl(el,old,cb,cancel){const i=document.createElement('input');i.className='inl';i.value=old;i.maxLength=40;el.replaceWith(i);i.focus();i.select();let d=0;const fin=ok=>{if(d)return;d=1;ok?cb(i.value.trim()):(cancel||renderCats)()};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();fin(1)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin(0)}};i.onblur=()=>fin(1)}
 $('#catbody').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.className==='inl')return;const b=e.target.closest('.addrow');if(b){e.preventDefault();b.querySelector('button').click()}});
 $('#catbody').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,t=CT,C=CATS[t],card=b.closest('.cat'),c=card&&card.dataset.c,sc=b.closest('.sub'),sb=sc&&sc.dataset.s;
  if(a==='ac'){const i=$('#ncat'),v=i.value.trim();if(!v)return i.focus();if(dup(Object.keys(C),v))return toast('Essa categoria já existe');C[v]=['Geral'];return catsChanged(0)}
@@ -975,6 +999,20 @@ const plPersist=()=>{try{localStorage.setItem('fluxo_plan',JSON.stringify(PL))}c
  nm=v=>String(v).trim().replace(/\s+/g,' '),
  same=(a,b)=>a.toLowerCase()===b.toLowerCase();
 function parseMoney(v){v=String(v).replace(/[R$\s]/g,'');if(!v)return NaN;if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return Number(v)}
+// Cabeçalho dos meses fixo: cópia do <thead> que gruda logo abaixo do topo do Planejamento enquanto a tabela rola
+function plStick(box){
+ const card=box.parentElement,th=box.querySelector('thead');if(!th)return;
+ let sh=card.querySelector(':scope>.pw-sh');
+ if(!sh){sh=document.createElement('div');sh.className='pw-sh';sh.setAttribute('aria-hidden','true');sh.innerHTML='<div class="pw-sv"></div>';card.insertBefore(sh,box)}
+ const tb=box.querySelector('table'),cg=tb.querySelector('colgroup').outerHTML;
+ sh.firstChild.innerHTML=`<table class="pt" style="width:100%;min-width:${tb.style.minWidth}">${cg}${th.outerHTML}</table>`;
+ sh._box=box;
+}
+function plStickSync(){
+ const top=document.querySelector('#vP .pl-top');if(!top)return;
+ document.documentElement.style.setProperty('--pl-off',Math.max(0,Math.round(top.getBoundingClientRect().height+(parseFloat(getComputedStyle(top).top)||0)))+'px');
+ document.querySelectorAll('#vP .pw-sh').forEach(sh=>{const box=sh._box;if(!box)return;const h=box.querySelector('thead');if(!h)return;const hh=h.offsetHeight;if(hh){sh.style.height=hh+'px';sh.style.marginBottom=-hh+'px'}sh.firstChild.scrollLeft=box.scrollLeft});
+}
 function plRender(focus){
  const yr=$('#pyr'),now=new Date();
  // valores automáticos: cada lançamento cai na categoria/subcategoria dele, no mês do vencimento
@@ -992,10 +1030,12 @@ function plRender(focus){
   if(!rows.length)body='<tr><td class="empty" colspan="15" style="padding:22px;text-align:center;color:var(--mut);white-space:normal">Nenhuma subcategoria cadastrada. Use “Configurar tabela” para cadastrar categorias e subcategorias.</td></tr>';
   else body+=`<tr class="pl-tot"><td class="pl-s" colspan="3" style="left:0">Total</td>${tot.map((v,m)=>`<td class="pl-v${m===cur?' cur':''}">${pm(v)}</td>`).join('')}</tr>`;
   box.innerHTML=`<table class="pt" style="width:100%;min-width:${tw}px"><colgroup>${cols}</colgroup><thead><tr><th class="pl-t">Tipo</th><th class="pl-c">Categoria</th><th class="pl-s">Subcategoria</th>${MS.map((n,m)=>`<th class="m${m===cur?' cur':''}" title="${MN[m]}">${n}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+  plStick(box);
   TT[t]=tot;
   $('#pt'+k).textContent='Total no ano: R$ '+pm(tot.reduce((a,b)=>a+b,0));
   box.scrollLeft=sl;
   if(focus){const th=box.querySelector('th.cur');box.scrollLeft=th?Math.max(0,th.offsetLeft-W.reduce((a,b)=>a+b,0)-110):0}
+  plStickSync();
  });
  {const box=$('#pwS'),sl=box.scrollLeft,cls=v=>v<0?' neg':v>0?' pos':'',rd=v=>Math.round(v*100)/100,CS={};
   PLR.forEach(r=>{const a=CS[r.c]=CS[r.c]||Array(12).fill(0);for(let m=0;m<12;m++){const v=r.v[pk(m)];if(v!=null)a[m]+=(r.t==='Receita'?v:-v)}});
@@ -1005,9 +1045,11 @@ function plRender(focus){
   $('#ptS').textContent='Saldo no ano: R$ '+pm(tt.reduce((a,b)=>a+b,0));
   {const rc=TT.Receita,ds=TT.Despesa,sR=rc.reduce((a,b)=>a+b,0),sD=ds.reduce((a,b)=>a+b,0),sS=rd(sR-sD),sub=(v,l)=>cur>=0?`${MN[cur]}: ${brl(v)}`:`Ano ${PY}`,cs=cur>=0?rd(rc[cur]-ds[cur]):0;
    $('#plk').innerHTML=`<div class="card kpi"><span>Receitas</span><b class="rec">${brl(sR)}</b><i>${cur>=0?`${MN[cur]}: ${brl(rc[cur])}`:`Ano ${PY}`}</i></div><div class="card kpi"><span>Despesas</span><b class="des">${brl(sD)}</b><i>${cur>=0?`${MN[cur]}: ${brl(ds[cur])}`:`Ano ${PY}`}</i></div><div class="card kpi main"><span>Saldo</span><b>${brl(sS)}</b><i>${cur>=0?`${MN[cur]}: ${brl(cs)}`:`Ano ${PY}`}</i></div>`}
+  plStick(box);
   box.scrollLeft=sl;
-  if(focus){const th=box.querySelector('th.cur');box.scrollLeft=th?Math.max(0,th.offsetLeft-W.reduce((a,b)=>a+b,0)-110):0}}
- if(!window.__plSync){window.__plSync=1;const ids=['#pwR','#pwD','#pwS'];let lock=0;ids.forEach(i=>$(i).addEventListener('scroll',function(){if(lock)return;lock=1;ids.forEach(j=>{const b=$(j);if(b!==this)b.scrollLeft=this.scrollLeft});lock=0}))}
+  if(focus){const th=box.querySelector('th.cur');box.scrollLeft=th?Math.max(0,th.offsetLeft-W.reduce((a,b)=>a+b,0)-110):0}
+  plStickSync()}
+ if(!window.__plSync){window.__plSync=1;const ids=['#pwR','#pwD','#pwS'];let lock=0;ids.forEach(i=>$(i).addEventListener('scroll',function(){if(lock)return;lock=1;ids.forEach(j=>{const b=$(j);if(b!==this)b.scrollLeft=this.scrollLeft});plStickSync();lock=0}));window.addEventListener('resize',plStickSync);if(window.ResizeObserver)new ResizeObserver(plStickSync).observe($('#vP .pl-top'))}
 }
 function plFillCats(c){const t=$('#p_t').value,ks=Object.keys(PC[t]).sort(pt);$('#p_c').innerHTML=ks.length?ks.map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Nenhuma categoria cadastrada</option>';if(c&&ks.includes(c))$('#p_c').value=c;plFillSubs()}
 function plFillSubs(sb){const t=$('#p_t').value,ss=(PC[t][$('#p_c').value]||[]).slice().sort(pt);$('#p_s').innerHTML=ss.length?ss.map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Nenhuma subcategoria cadastrada</option>';if(sb&&ss.includes(sb))$('#p_s').value=sb}
