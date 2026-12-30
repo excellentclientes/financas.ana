@@ -259,6 +259,10 @@ function colSyncBtn(){
  b.innerHTML=alguma?b.dataset.ic:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 7 6 10 11 5"/><polyline points="3 17 6 20 11 15"/><line x1="15" y1="8" x2="21" y2="8"/><line x1="15" y1="18" x2="21" y2="18"/></svg>';
 }
 document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#cf_list'))colSyncBtn()});
+function limparFiltros(){
+ FCOL={};TAB='';['#q','#fy','#fm','#ft'].forEach(s=>$(s).value='');
+ colBtns();months();render();
+}
 function filtered(tab=TAB){
  const Q=getQ(),t=$('#ft').value,m=$('#fm').value,yr=$('#fy').value;
  return D.filter(x=>Object.keys(FCOL).every(k=>FCOL[k].has(String(FK[k][1](x)))))
@@ -286,6 +290,7 @@ const sum=(a,f)=>a.filter(f).reduce((s,x)=>s+x.valor,0);
 
 function render(){
  try{plRender()}catch(e){}
+ $('#btnLimpaF').hidden=!(TAB||Object.keys(FCOL).length||['#q','#fy','#fm','#ft'].some(s=>$(s).value));
  const L=filtered(''),T=filtered(),rec=sum(L,x=>x.tipo==='Receita'),des=sum(L,x=>x.tipo==='Despesa'&&!x.cartao),pend=sum(L,x=>x.tipo==='Despesa'&&st(x)!=='pago'),atr=L.filter(x=>x.tipo==='Despesa'&&st(x)==='atrasado').length;
  const saldoIni=bkAtivos().reduce((a,b)=>a+b.saldo,0);
  $('#kpis').innerHTML=resumoCards(L);
@@ -884,18 +889,20 @@ function ccRender(){
   $('#cch1').innerHTML=`<h4><span>Limite utilizado</span><span>${KM?MN[+KM-1]+' de ':''}${KY}</span></h4><div class="cpr">${cs.map(c=>{const p=pc(used[c.nome],c.limite);return`<div class="cpr-r" title="${esc(c.nome)}\nLimite: ${fm(c.limite)}\nUsado: ${fm(used[c.nome])}"><div class="cpr-h"><s>${esc(c.nome)}</s><b>${fm(used[c.nome])} / ${fm(c.limite)}</b></div><div class="ub"><span><i class="${p>=90?'hi':p>=70?'mid':''}" style="width:${Math.min(100,p)}%"></i></span><b>${p.toFixed(1).replace('.',',')}%</b></div></div>`}).join('')||'<span style="color:var(--mut);font-size:11px">Sem cartões</span>'}</div>`;}
   const mxM=Math.max(1,...tot0),ML=['J','F','M','A','M','J','J','A','S','O','N','D'];
  const W0=200,tw=W0+80*12,tot=Array(12).fill(0);
- let body=cs.map(c=>`<tr><td class="pl-t" style="font-weight:700;box-shadow:1px 0 0 var(--line);overflow:hidden;text-overflow:ellipsis" title="${esc(c.nome)}">${esc(c.nome)}</td>${mon[c.nome].map((v,m)=>{v=rd(v);tot[m]+=v;return`<td class="cv${m===cur?' cur':''}">${v?pm(v):'<i>—</i>'}</td>`}).join('')}</tr>`).join('');
+ let falta=0;
+ const quitada=(c,ym)=>{const it=D.filter(x=>x.tipo==='Despesa'&&x.cartao===c&&faturaDe(x).m===ym);return faturaRestante(c,ym)===0||(it.length>0&&it.every(x=>st(x)==='pago'))};
+ let body=cs.map(c=>`<tr><td class="pl-t" style="font-weight:700;box-shadow:1px 0 0 var(--line);overflow:hidden;text-overflow:ellipsis" title="${esc(c.nome)}">${esc(c.nome)}</td>${MS.map((_,m)=>{const ym=`${KY}-${String(m+1).padStart(2,'0')}`,v=rd(faturaTotal(c.nome,ym)),ok=v&&quitada(c.nome,ym);tot[m]+=v;if(v&&!ok)falta+=faturaRestante(c.nome,ym);return`<td class="cv${m===cur?' cur':''}${v?(ok?' fpg':' fab'):''}"${v?` title="${ok?'Paga':'Em aberto'}"`:''}>${v?pm(v):'<i>—</i>'}</td>`}).join('')}</tr>`).join('');
  if(!cs.length)body='<tr><td class="empty" colspan="13" style="padding:22px;text-align:center;color:var(--mut)">Nenhum cartão cadastrado.</td></tr>';
  else body+=`<tr class="pl-tot"><td class="pl-t" style="box-shadow:1px 0 0 var(--line)">Total</td>${tot.map((v,m)=>`<td class="cv${m===cur?' cur':''}">${pm(rd(v))}</td>`).join('')}</tr>`;
  const box=$('#cwB'),sl=box.scrollLeft;
  box.innerHTML=`<table class="pt" style="width:100%;min-width:${tw}px"><colgroup><col style="width:${W0}px">${'<col style="width:80px">'.repeat(12)}</colgroup><thead><tr><th class="pl-t" style="left:0">Cartão</th>${MS.map((n,m)=>`<th class="m${m===cur?' cur':''}" title="${MN[m]}">${n}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
- box.scrollLeft=sl;$('#ctB').textContent='Total no ano: R$ '+pm(rd(tot.reduce((a,b)=>a+b,0)));
+ box.scrollLeft=sl;$('#ctB').innerHTML=`<b class="fpg">● Pago</b> &nbsp;<b class="fab">● Em aberto</b> &nbsp;·&nbsp; Total no ano: R$ ${pm(rd(tot.reduce((a,b)=>a+b,0)))} · Falta pagar: R$ ${pm(rd(falta))}`;
  /* Filtro por mês: mostra a fatura exata daquele mês (compras até o fechamento vencem neste mês; depois do fechamento, no mês seguinte) */
- const ttl=$('#ctBt');if(ttl)ttl.textContent=KM?'Fatura de '+MN[+KM-1]+' de '+KY:'A pagar por mês';
+ const ttl=$('#ctBt');if(ttl)ttl.textContent=KM?'Fatura de '+MN[+KM-1]+' de '+KY:'Faturas por mês';
  if(KM){const ym=`${KY}-${KM}`,ult=new Date(KY,+KM,0).getDate();let T=0,P=0,Rm=0;
   const rw=cs.map(c=>{const t=rd(faturaTotal(c.nome,ym)),p=rd(faturaPaga(c.nome,ym)),r=faturaRestante(c.nome,ym);T+=t;P+=p;Rm+=r;
    const vc=c.diaPag?`${String(Math.min(c.diaPag,ult)).padStart(2,'0')}/${KM}/${KY}`:'—',fc=c.diaFech?'dia '+c.diaFech:'—';
-   return`<tr><td class="nm" title="${esc(c.nome)}">${esc(c.nome)}</td><td>${fc}</td><td>${vc}</td><td class="r">${brl(t)}</td><td class="r">${brl(p)}</td><td class="r"><b>${brl(r)}</b></td></tr>`}).join('');
+   return`<tr><td class="nm" title="${esc(c.nome)}">${esc(c.nome)}</td><td>${fc}</td><td>${vc}</td><td class="r${t?(quitada(c.nome,ym)?' fpg':' fab'):''}">${brl(t)}</td><td class="r${p?' fpg':''}">${brl(p)}</td><td class="r${r&&!quitada(c.nome,ym)?' fab':''}"><b>${brl(r)}</b></td></tr>`}).join('');
   box.innerHTML=`<table class="ct"><thead><tr><th>Cartão</th><th>Fechamento</th><th>Vencimento</th><th class="r">Fatura do mês</th><th class="r">Já pago</th><th class="r">Falta pagar</th></tr></thead><tbody>${rw||'<tr><td colspan="6" class="empty" style="padding:22px">Nenhum cartão cadastrado.</td></tr>'}${cs.length?`<tr class="tot"><td>Total</td><td></td><td></td><td class="r">${brl(rd(T))}</td><td class="r">${brl(rd(P))}</td><td class="r">${brl(rd(Rm))}</td></tr>`:''}</tbody></table>`;
   $('#ctB').textContent='Falta pagar em '+MN[+KM-1]+': '+brl(rd(Rm));
  }
@@ -911,6 +918,22 @@ function faturaDe(x){
 const faturaTotal=(c,m)=>D.filter(x=>x.tipo==='Despesa'&&x.cartao===c&&faturaDe(x).m===m).reduce((a,x)=>a+x.valor,0);
 const faturaPaga=(c,m)=>FAT.filter(f=>f.cartao===c&&f.mes===m).reduce((a,f)=>a+f.valor,0);
 const faturaRestante=(c,m)=>Math.max(0,Math.round((faturaTotal(c,m)-faturaPaga(c,m))*100)/100);
+/* Fatura quitada: dá baixa nos lançamentos do cartão daquele mês. Cada pagamento é marcado (baixa) para
+   não refazer a baixa depois, caso algum lançamento seja reaberto manualmente. Não mexe no saldo das contas. */
+function baixaFaturas(){
+ let n=0,mudou=false;
+ FAT.filter(f=>!f.baixa).forEach(f=>{
+  if(f.baixa||faturaRestante(f.cartao,f.mes)>0||!D.some(x=>x.tipo==='Despesa'&&x.cartao===f.cartao&&faturaDe(x).m===f.mes))return;
+  const pags=FAT.filter(p=>p.cartao===f.cartao&&p.mes===f.mes),data=pags.map(p=>p.data).sort().pop();
+  D.forEach(x=>{if(x.tipo==='Despesa'&&x.cartao===f.cartao&&faturaDe(x).m===f.mes&&x.status!=='pago'){x.status='pago';x.pgto=data;n++}});
+  pags.forEach(p=>p.baixa=true);mudou=true;
+ });
+ if(mudou){persist();try{localStorage.setItem('fluxo_faturas',JSON.stringify(FAT))}catch(e){}}
+ return n;
+}
+/* pagamentos já registrados antes deste ajuste: só roda depois que os dados da nuvem chegaram */
+function baixaRetro(){if(baixaFaturas()){render();if(!$('#vC').hidden)ccRender()}}
+if(window.fluxoPronto)setTimeout(baixaRetro,0);else window.addEventListener('fluxo:pronto',baixaRetro,{once:true});
 function fatOpen(){
  if(!CARDS.length){toast('Cadastre um cartão primeiro');return}
  if(!bkAtivos().length){toast('Cadastre uma conta bancária ativa primeiro');return}
@@ -936,8 +959,9 @@ function fatSave(e){
  if(v>res+0.001){toast('O valor pago não pode ser maior que o restante da fatura');return false}
  FAT.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),cartao:c,mes:m,valor:Math.round(v*100)/100,data:TODAY,conta});
  try{localStorage.setItem('fluxo_faturas',JSON.stringify(FAT))}catch(err){}
+ const nb=baixaFaturas();
  ccRender();render();bkRender();
- $('#fatdlg').close();toast(v>=res-0.001?'Fatura quitada':'Pagamento parcial registrado');
+ $('#fatdlg').close();toast(v>=res-0.001?'Fatura quitada'+(nb?` · ${nb} lançamento${nb===1?'':'s'} baixado${nb===1?'':'s'}`:''):'Pagamento parcial registrado');
  return false;
 }
 function fatHist(){

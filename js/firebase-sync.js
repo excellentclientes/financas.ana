@@ -212,6 +212,7 @@ function ouvirNuvem(uid) {
       mudou = true;
     });
     if (mudou) aplicarAtualizacao();
+    else if (!window.fluxoPronto) { window.fluxoPronto = true; window.dispatchEvent(new Event("fluxo:pronto")); }
   }, err => console.error("Firebase (tempo real):", err));
 }
 
