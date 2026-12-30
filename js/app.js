@@ -114,10 +114,10 @@ function bkSave(e){e.preventDefault();const n=nm($('#bk_n').value),sv=parseMon($
  if(BKE){const b=BANKS.find(x=>x.id===BKE);if(b.nome!==n){D.forEach(x=>{if(x.conta===b.nome)x.conta=n});TR.forEach(t=>{if(t.origem===b.nome)t.origem=n});persist();trSave_();b.nome=n}b.saldo=sv;b.data=d;b.status=stt}
  else BANKS.push({id:'b'+Date.now().toString(36),nome:n,saldo:sv,data:d,status:stt});
  banksSave();bkRender();render();trRender();$('#bkdlg').close();toast(BKE?'Conta atualizada':'Conta cadastrada');return false}
-function confirmar(msg,ok='Excluir'){
+function confirmar(msg,ok='Excluir',titulo='Confirmar exclusão'){
  return new Promise(res=>{
   const d=document.getElementById('confdlg');
-  $('#conf-msg').textContent=msg;$('#conf-ok').textContent=ok;
+  $('#conf-tit').textContent=titulo;$('#conf-msg').textContent=msg;$('#conf-ok').textContent=ok;
   const fim=v=>{d.close();res(v)};
   $('#conf-ok').onclick=()=>fim(true);
   $('#conf-no').onclick=()=>fim(false);
@@ -939,29 +939,40 @@ function fatOpen(){
  if(!bkAtivos().length){toast('Cadastre uma conta bancária ativa primeiro');return}
  const meses=[...new Set(D.filter(x=>x.tipo==='Despesa'&&x.cartao).map(x=>faturaDe(x).m))].sort().reverse();
  if(!meses.length){toast('Não há faturas de cartão para registrar pagamento');return}
- $('#fa_cartao').innerHTML=CARDS.map(c=>`<option>${esc(c.nome)}</option>`).join('');
+ $('#fa_cartao').innerHTML='<option value="">Todos os cartões</option>'+CARDS.map(c=>`<option>${esc(c.nome)}</option>`).join('');
  $('#fa_mes').innerHTML=meses.map(m=>`<option value="${m}">${mlabel(m)}</option>`).join('');
  $('#fa_conta').innerHTML=bkAtivos().map(b=>`<option>${esc(b.nome)}</option>`).join('');
  fatTotal();$('#fatdlg').showModal();
 }
+/* lista as faturas do mês (todas marcadas); o valor pago é a soma das marcadas */
 function fatTotal(){
  const c=$('#fa_cartao').value,m=$('#fa_mes').value;
- const tot=faturaTotal(c,m),pago=faturaPaga(c,m),res=faturaRestante(c,m);
- $('#fa_info').innerHTML=`Fatura: <b>${brl(tot)}</b> · já pago: ${brl(pago)} · restante: <b>${brl(res)}</b>`;
- $('#fa_valor').value=res?String(res).replace('.',','):'';
+ $('#fa_lista').innerHTML=CARDS.filter(k=>(!c||k.nome===c)&&faturaTotal(k.nome,m)>0).sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).map(k=>{
+  const r=faturaRestante(k.nome,m);
+  return r?`<label class="fa-it"><input type="checkbox" value="${esc(k.nome)}" checked onchange="fatSoma()"><span>${esc(k.nome)}</span><b>${brl(r)}</b></label>`
+   :`<div class="fa-it paga"><input type="checkbox" value="${esc(k.nome)}" disabled><span>${esc(k.nome)} · Paga</span><b>${brl(faturaTotal(k.nome,m))}</b></div>`}).join('')||'<p class="fa-info">Sem fatura neste mês.</p>';
+ fatSoma();
+}
+const fatMarcadas=()=>[...$('#fa_lista').querySelectorAll('input:checked')].map(i=>i.value);
+function fatSoma(){
+ const m=$('#fa_mes').value,cs=CARDS.filter(k=>[...$('#fa_lista').querySelectorAll('input')].some(i=>i.value===k.nome));
+ const sel=fatMarcadas(),soma=sel.reduce((a,c)=>a+faturaRestante(c,m),0),tot=cs.reduce((a,k)=>a+faturaTotal(k.nome,m),0),res=cs.reduce((a,k)=>a+faturaRestante(k.nome,m),0),pago=cs.reduce((a,k)=>a+faturaPaga(k.nome,m),0);
+ $('#fa_info').innerHTML=`Faturas: <b>${brl(tot)}</b> · já pago: ${brl(pago)} · restante: <b>${brl(res)}</b>`;
+ $('#fa_valor').value=soma?soma.toFixed(2).replace('.',','):'';
 }
 function fatSave(e){
  e.preventDefault();
- const c=$('#fa_cartao').value,m=$('#fa_mes').value,v=parseMoney($('#fa_valor').value),conta=$('#fa_conta').value;
- const res=faturaRestante(c,m);
- if(!res){toast('Esta fatura já está paga');return false}
- if(!(v>0)){toast('Informe o valor pago');return false}
- if(v>res+0.001){toast('O valor pago não pode ser maior que o restante da fatura');return false}
- FAT.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),cartao:c,mes:m,valor:Math.round(v*100)/100,data:TODAY,conta});
- try{localStorage.setItem('fluxo_faturas',JSON.stringify(FAT))}catch(err){}
- const nb=baixaFaturas();
- ccRender();render();bkRender();
- $('#fatdlg').close();toast(v>=res-0.001?'Fatura quitada'+(nb?` · ${nb} lançamento${nb===1?'':'s'} baixado${nb===1?'':'s'}`:''):'Pagamento parcial registrado');
+ const m=$('#fa_mes').value,conta=$('#fa_conta').value,sel=fatMarcadas().filter(c=>faturaRestante(c,m)>0);
+ if(!sel.length){toast('Marque ao menos uma fatura em aberto');return false}
+ const total=sel.reduce((a,c)=>a+faturaRestante(c,m),0);
+ confirmar(`Pagar ${brl(total)} (${sel.join(', ')}) de ${mlabel(m)} pela conta ${conta}? Depois de confirmar não há como desfazer.`,'Confirmar','Confirmar pagamento').then(ok=>{
+  if(!ok)return;
+  sel.forEach(c=>{const v=faturaRestante(c,m);if(v>0)FAT.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),cartao:c,mes:m,valor:v,data:TODAY,conta})});
+  try{localStorage.setItem('fluxo_faturas',JSON.stringify(FAT))}catch(err){}
+  const nb=baixaFaturas();
+  ccRender();render();bkRender();
+  $('#fatdlg').close();toast((sel.length===1?'Fatura quitada':sel.length+' faturas quitadas')+(nb?` · ${nb} lançamento${nb===1?'':'s'} baixado${nb===1?'':'s'}`:''));
+ });
  return false;
 }
 function fatHist(){
@@ -1279,9 +1290,9 @@ months();render();
 $('#dlg').addEventListener('close',()=>{SESS=[];PD=[];managing=null;selRow=null;editing=null;setLock(false);$('#f_conta').disabled=false;sessRender()});
 
 /* Novo lançamento: arrastar pelo cabeçalho e redimensionar pelos cantos (proporcional) */
-(function(){
- const dlg=$('#dlg'),W0=1000,MIN=.45;let S=.72,X=0,Y=0,H0=0;
- try{const v=parseFloat(localStorage.getItem('lancScale'));if(v>0)S=v}catch(_){}
+[['#dlg','lancScale'],['#fatdlg','faturaScale']].forEach(function([sel,chave]){
+ const dlg=$(sel),W0=1000,MIN=.45;let S=.72,X=0,Y=0,H0=0;
+ try{const v=parseFloat(localStorage.getItem(chave));if(v>0)S=v}catch(_){}
  const free=()=>window.matchMedia('(min-width:821px)').matches;
  const apply=()=>{dlg.style.transform=`translate(${X}px,${Y}px) scale(${S})`};
  const maxS=()=>Math.min(1.25,(innerWidth-16)/W0,(innerHeight-16)/H0);
@@ -1294,7 +1305,7 @@ $('#dlg').addEventListener('close',()=>{SESS=[];PD=[];managing=null;selRow=null;
   H0=dlg.offsetHeight;S=Math.max(MIN,Math.min(S,maxS()));
   X=(innerWidth-W0*S)/2;Y=(innerHeight-H0*S)/2;clampPos();apply();
  };
- const save=()=>{try{localStorage.setItem('lancScale',String(S))}catch(_){}};
+ const save=()=>{try{localStorage.setItem(chave,String(S))}catch(_){}};
  // arrastar
  dlg.querySelector('.xl-head').addEventListener('pointerdown',e=>{
   if(!dlg.classList.contains('free')||e.target.closest('button'))return;
@@ -1316,7 +1327,7 @@ $('#dlg').addEventListener('close',()=>{SESS=[];PD=[];managing=null;selRow=null;
   g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);
  }));
  addEventListener('resize',()=>{if(dlg.open&&dlg.classList.contains('free')){S=Math.min(S,maxS());clampPos();apply()}});
-})();
+});
 
 
 /* Expandir tabela: modo foco em Lançamentos */
