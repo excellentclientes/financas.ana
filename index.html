@@ -428,7 +428,7 @@ dialog#pcdlg[open]{display:flex;flex-direction:column;max-height:92vh;width:min(
 <dialog id="confdlg" class="cfd">
  <div class="cfd-in">
   <div class="cfd-ic" aria-hidden="true">!</div>
-  <h3>Confirmar exclusão</h3>
+  <h3 id="conf-tit">Confirmar exclusão</h3>
   <p id="conf-msg"></p>
   <div class="cfd-foot"><button id="conf-no" class="cfd-btn" type="button">Cancelar</button><button id="conf-ok" class="cfd-btn cfd-del" type="button">Excluir</button></div>
  </div>
@@ -815,16 +815,19 @@ body.foco main #vL>.tw>.foot{position:static!important;flex:none!important}
  </div>
  <div class="df"><button type="button" class="btn" onclick="$('#trdlg').close()">Cancelar</button><button class="btn p">Salvar</button></div>
 </form></dialog>
-<dialog id="fatdlg"><form onsubmit="return fatSave(event)">
- <div class="dh"><h2>Pagar fatura</h2><button type="button" class="ic" onclick="$('#fatdlg').close()" aria-label="Fechar">✕</button></div>
- <div class="db">
-  <div class="fg"><label>Cartão</label><select id="fa_cartao" onchange="fatTotal()"></select></div>
-  <div class="fg"><label>Fatura (mês)</label><select id="fa_mes" onchange="fatTotal()"></select></div>
-  <div class="fg w"><p id="fa_info" class="fa-info"></p></div>
-  <div class="fg"><label>Valor pago (R$)</label><input id="fa_valor" inputmode="decimal" required autocomplete="off" placeholder="0,00"></div>
-  <div class="fg"><label>Conta bancária</label><select id="fa_conta" required></select></div>
+<dialog id="fatdlg" class="lanc"><form onsubmit="return fatSave(event)">
+ <div class="xl-head"><h2>Pagar fatura</h2><button type="button" class="xl-x" onclick="$('#fatdlg').close()" aria-label="Fechar">✕</button></div>
+ <div class="fat-grid">
+  <fieldset class="xl-fs"><legend>Pagamento</legend>
+   <div class="fg row"><label>Cartão</label><select id="fa_cartao" onchange="fatTotal()"></select></div>
+   <div class="fg row"><label>Fatura (mês)</label><select id="fa_mes" onchange="fatTotal()"></select></div>
+   <p id="fa_info" class="fa-info"></p>
+   <div class="fg row"><label>Valor pago (R$)</label><input id="fa_valor" class="ro" readonly placeholder="0,00"></div>
+   <div class="fg row"><label>Conta bancária</label><select id="fa_conta" required></select></div>
+  </fieldset>
+  <fieldset class="xl-fs"><legend>Faturas do mês</legend><div id="fa_lista"></div></fieldset>
  </div>
- <div class="df"><button type="button" class="btn" onclick="$('#fatdlg').close()">Cancelar</button><button class="btn p">Registrar pagamento</button></div>
+ <div class="xl-foot fat-foot"><button type="button" class="btn" onclick="$('#fatdlg').close()">Cancelar</button><button class="btn p">Registrar pagamento</button></div>
 </form></dialog>
 <dialog id="fathdlg">
  <div class="dh"><h2>Histórico de faturas pagas</h2><button type="button" class="ic" onclick="$('#fathdlg').close()" aria-label="Fechar">✕</button></div>
@@ -832,6 +835,20 @@ body.foco main #vL>.tw>.foot{position:static!important;flex:none!important}
  <div class="df"><button type="button" class="btn" onclick="pdfFat()">Relatório PDF</button><button type="button" class="btn p" onclick="$('#fathdlg').close()">Fechar</button></div>
 </dialog>
 <style>
+.fat-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:14px 18px;align-items:stretch}
+.fat-foot{justify-content:flex-end;gap:10px}
+#fatdlg .fa-info{margin:0 0 10px}
+.fa-it{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid #d3dedb;font-size:13.5px;color:#1f2d2a;cursor:pointer}
+.fa-it input{width:16px;height:16px;flex:none;accent-color:#0f766e}
+.fa-it span{flex:1;min-width:0;font-weight:600}
+.fa-it b{font-variant-numeric:tabular-nums}
+.fa-it.paga{cursor:default;color:#1d4ed8}
+@media(max-width:820px){.fat-grid{grid-template-columns:minmax(0,1fr)}}
+#fathdlg{width:min(760px,96vw)}
+#fath_list{grid-template-columns:minmax(0,1fr)}
+#fath_list .ct{min-width:0}
+#fath_list .ct th,#fath_list .ct td{padding:10px 8px;white-space:normal;font-size:13px}
+#fath_list .ct td:first-child,#fath_list .ct td:last-child{white-space:nowrap}
 .fa-info{margin:0;padding:10px 12px;border-radius:10px;background:#f3f7f6;color:#1f2d2a;font-size:13.5px;line-height:1.5}
 </style>
 <dialog id="coldlg"><form onsubmit="return colApply(event)">
